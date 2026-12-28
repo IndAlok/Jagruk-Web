@@ -4,10 +4,10 @@
   "main": "index.js",
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
-    "@grpc/grpc-js": "^1.10.1",
+    "@grpc/grpc-js": "^1.14.7",
     "bcryptjs": "^2.4.3",
-    "firebase-admin": "^11.5.0",
+    "firebase-admin": "^14.7.0",
     "jsonwebtoken": "^9.0.0",
-    "protobufjs": "^8.0.0"
+    "protobufjs": "^8.8.0"
   }
 }
