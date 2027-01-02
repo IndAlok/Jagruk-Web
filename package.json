@@ -28,5 +28,8 @@
     "smart-india-hackathon"
   ],
   "author": "IndAlok",
-  "license": "MIT"
+  "license": "MIT",
+  "engines": {
+    "node": "22.x"
+  }
 }

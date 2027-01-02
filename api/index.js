@@ -38,6 +38,33 @@ function verifyToken(token) {
   }
 }
 
+const collections = { student: 'students', staff: 'staff', admin: 'admins' };
+const waiting = 'An administrator has to activate this account first.';
+const roleOf = role => Object.hasOwn(collections, role) ? role : 'student';
+const bearer = req => req.headers.authorization?.replace('Bearer ', '');
+
+// staff and admins are looked up each time, so one that is removed or paused is out at once.
+async function callerOf(req) {
+  const user = verifyToken(bearer(req));
+  if (!user || user.role === 'student') return user;
+  const doc = await db.collection(collections[roleOf(user.role)]).doc(user.userId).get();
+  return doc.exists && doc.data().status === 'active' ? user : null;
+}
+
+function mayCall(user, req, resource, action) {
+  if (user.role === 'admin') return true;
+  const staff = user.role === 'staff';
+  const read = req.method === 'GET';
+  const own = req.body?.userId === user.userId;
+  switch (resource) {
+    case 'students': return read && (staff || action === user.userId);
+    case 'drills': return read || (staff && action === 'attendance');
+    case 'modules': return read || (action === 'progress' && own);
+    case 'alerts': return read || (action === 'acknowledge' && own);
+    default: return true;
+  }
+}
+
 function cors(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
@@ -51,7 +78,8 @@ async function handleAuth(req, res, action) {
   
   switch (action) {
     case 'register': {
-      const { name, email, password, role = 'student' } = body;
+      const { name, email, password } = body;
+      const role = roleOf(body.role);
       if (!name || !email || !password) {
         return res.status(400).json({ success: false, message: 'Name, email, and password required' });
       }
@@ -61,7 +89,7 @@ async function handleAuth(req, res, action) {
         const hashedPassword = await bcrypt.hash(password, 12);
         
         const userData = {
-          uid: firebaseUser.uid, name, email, role, status: 'active', hashedPassword,
+          uid: firebaseUser.uid, name, email, role, status: role === 'student' ? 'active' : 'pending', hashedPassword,
           phone: '', address: '', profilePhoto: null,
           createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
           ...(role === 'student' && { class: '', section: '', admissionNumber: `STU-${Date.now()}`, moduleProgress: {}, drillsAttended: 0, totalPoints: 0 }),
@@ -69,8 +97,8 @@ async function handleAuth(req, res, action) {
           ...(role === 'admin' && { adminId: `ADM-${Date.now()}` })
         };
         
-        const collection = role === 'student' ? 'students' : role === 'staff' ? 'staff' : 'admins';
-        await db.collection(collection).doc(firebaseUser.uid).set(userData);
+        await db.collection(collections[role]).doc(firebaseUser.uid).set(userData);
+        if (userData.status !== 'active') return res.status(403).json({ success: false, message: waiting });
         
         const token = generateToken({ id: firebaseUser.uid, email, role, name });
         const { hashedPassword: _, ...safeUser } = userData;
@@ -116,7 +144,8 @@ async function handleAuth(req, res, action) {
     }
     
     case 'google-login': {
-      const { idToken, role = 'student' } = body;
+      const { idToken } = body;
+      const role = roleOf(body.role);
       
       try {
         const decodedToken = await auth.verifyIdToken(idToken);
@@ -144,7 +173,7 @@ async function handleAuth(req, res, action) {
             phone: '',
             address: '',
             role,
-            status: 'active',
+            status: role === 'student' ? 'active' : 'pending',
             profilePhoto: picture || null,
             provider: 'google',
             createdAt: new Date().toISOString(),
@@ -166,8 +195,7 @@ async function handleAuth(req, res, action) {
             newUserData.adminId = `ADM-${Date.now()}`;
           }
 
-          const collection = role === 'student' ? 'students' : role === 'staff' ? 'staff' : 'admins';
-          await db.collection(collection).doc(uid).set(newUserData);
+          await db.collection(collections[role]).doc(uid).set(newUserData);
           
           userData = newUserData;
           existingRole = role;
@@ -178,13 +206,15 @@ async function handleAuth(req, res, action) {
           });
         }
         
+        if (userData.status !== 'active') return res.status(403).json({ success: false, message: waiting });
         const token = generateToken({ id: uid, email: userData.email, role: existingRole, name: userData.name });
+        const { hashedPassword: _, ...safeUser } = userData;
         
         return res.json({
           success: true,
           message: 'Login successful',
           token,
-          user: { id: uid, ...userData, role: existingRole }
+          user: { id: uid, ...safeUser, role: existingRole }
         });
       } catch (error) {
         console.error('Google login error:', error);
@@ -194,7 +224,7 @@ async function handleAuth(req, res, action) {
 
     case 'verify-token':
     case 'verify': {
-      const token = req.headers.authorization?.replace('Bearer ', '') || body.token;
+      const token = bearer(req) || body.token;
       const decoded = verifyToken(token);
       if (!decoded) return res.status(401).json({ valid: false });
       
@@ -590,6 +620,12 @@ module.exports = async (req, res) => {
     const resource = parts[0];
     const action = parts[1];
     const id = parts[2] || parts[1];
+    
+    if (['students', 'drills', 'modules', 'alerts', 'dashboard', 'ai'].includes(resource)) {
+      const user = await callerOf(req);
+      if (!user) return res.status(401).json({ success: false, message: 'Sign in first' });
+      if (!mayCall(user, req, resource, action)) return res.status(403).json({ success: false, message: 'Not allowed for your role' });
+    }
     
     switch (resource) {
       case 'health':

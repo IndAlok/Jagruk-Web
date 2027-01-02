@@ -9,5 +9,11 @@
     "firebase-admin": "^14.7.0",
     "jsonwebtoken": "^9.0.0",
     "protobufjs": "^8.8.1"
+  },
+  "engines": {
+    "node": "22.x"
+  },
+  "overrides": {
+    "jwks-rsa": "^3.2.0"
   }
 }

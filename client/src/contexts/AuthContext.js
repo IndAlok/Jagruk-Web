@@ -205,13 +205,12 @@ export const AuthProvider = ({ children }) => {
       const result = await signInWithPopup(auth, provider);
       const idToken = await result.user.getIdToken();
 
-      // Send token to backend for verification and user creation/login - force admin
+      // the server makes new accounts students
       const response = await axios.post('/api/auth/google-login', {
         idToken,
         email: result.user.email,
         name: result.user.displayName,
-        photoURL: result.user.photoURL,
-        role: 'admin' // Force admin role
+        photoURL: result.user.photoURL
       });
 
       const { token: newToken, user, message } = response.data;
