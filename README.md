@@ -74,7 +74,7 @@ JAGRUK-WEB/
 Follow these steps to deploy JAGRUK locally or to production.
 
 ### Prerequisites
-*   Node.js (v14+)
+*   Node.js (v22+)
 *   Firebase Project Credentials
 *   Google Gemini API Key
 

@@ -1,12 +1,14 @@
-const admin = require('firebase-admin');
+const { initializeApp, cert, getApps } = require('firebase-admin/app');
+const { getFirestore } = require('firebase-admin/firestore');
+const { getAuth } = require('firebase-admin/auth');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 
-if (!admin.apps.length) {
+if (!getApps().length) {
   const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n');
-  admin.initializeApp({
-    credential: admin.credential.cert({
+  initializeApp({
+    credential: cert({
       type: 'service_account',
       project_id: process.env.FIREBASE_PROJECT_ID,
       private_key: privateKey,
@@ -16,8 +18,8 @@ if (!admin.apps.length) {
   });
 }
 
-const db = admin.firestore();
-const auth = admin.auth();
+const db = getFirestore();
+const auth = getAuth();
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 
 function generateToken(user) {

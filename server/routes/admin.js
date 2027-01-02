@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
-const { db, admin } = require('../config/firebase');
+const { FieldValue } = require('firebase-admin/firestore');
+const { db } = require('../config/firebase');
 const { authenticateToken, authorizeAdmin } = require('../middleware/auth');
 const { validateDrillSchedule, validateAlert } = require('../middleware/validation');
 const logger = require('../config/logger');
@@ -514,7 +515,7 @@ router.patch('/drills/:drillId/end', async (req, res) => {
     attendedStudents.forEach(studentId => {
       const studentRef = db.collection('students').doc(studentId);
       batch.update(studentRef, {
-        drillsAttended: (db.FieldValue || require('firebase-admin').firestore.FieldValue).increment(1)
+        drillsAttended: FieldValue.increment(1)
       });
     });
     await batch.commit();
